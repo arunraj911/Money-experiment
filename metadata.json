@@ -1,0 +1,6 @@
+{
+  "name": "TaskPulse",
+  "description": "Complete verified micro-tasks, track your reward ledger, and manage PayPal payout requests.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

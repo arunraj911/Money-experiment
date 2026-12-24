@@ -1,0 +1,116 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Account profile and payout destination settings. Verified balances are server-managed only.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the account owner." },
+        "displayName": { "type": "string", "description": "Display name shown in the wallet." },
+        "email": { "type": "string", "description": "Google account email address." },
+        "paypalEmail": { "type": "string", "description": "Destination PayPal email for payout requests." },
+        "payoutCurrency": { "type": "string", "enum": ["USD", "EUR", "GBP", "CAD"], "description": "Preferred payout currency code." },
+        "payoutBackendUrl": { "type": "string", "description": "Optional HTTPS URL for a self-hosted PayPal Payouts backend." },
+        "availableCents": { "type": "integer", "description": "Server-verified balance available for live withdrawal in minor units." },
+        "approvedCents": { "type": "integer", "description": "Cumulative server-approved earnings in minor units." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Set with FieldValue.serverTimestamp() on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Set with FieldValue.serverTimestamp() on create and update." }
+      },
+      "required": ["userId", "displayName", "email", "paypalEmail", "payoutCurrency", "payoutBackendUrl", "availableCents", "approvedCents", "createdAt", "updatedAt"]
+    },
+    "TaskSubmission": {
+      "title": "TaskSubmission",
+      "description": "Immutable micro-task proof submitted by a user, queued for backend verification.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "taskId": { "type": "string", "description": "Identifier of the completed micro-task template." },
+        "taskTitle": { "type": "string", "description": "Title of the completed micro-task." },
+        "category": { "type": "string", "enum": ["SURVEY", "DATA_TAG", "COPY_CHECK", "APP_QA"], "description": "Task category code." },
+        "rewardCents": { "type": "integer", "description": "Pending reward estimate in USD cents (10..500)." },
+        "summaryNote": { "type": "string", "description": "Structured proof summary submitted by the user." },
+        "qualityScore": { "type": "integer", "description": "Completion validation score (0..100)." },
+        "status": { "type": "string", "enum": ["PENDING_REVIEW", "APPROVED", "REJECTED"], "description": "Review status. Clients may only create PENDING_REVIEW." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Set with FieldValue.serverTimestamp() on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Set with FieldValue.serverTimestamp() on create." }
+      },
+      "required": ["userId", "taskId", "taskTitle", "category", "rewardCents", "summaryNote", "qualityScore", "status", "createdAt", "updatedAt"]
+    },
+    "PayoutRequest": {
+      "title": "PayoutRequest",
+      "description": "PayPal payout request queued for server-side fulfillment via the PayPal Payouts API.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "paypalEmail": { "type": "string", "description": "Recipient PayPal email address." },
+        "amountCents": { "type": "integer", "description": "Requested payout amount in minor units (500..50000)." },
+        "currency": { "type": "string", "enum": ["USD", "EUR", "GBP", "CAD"], "description": "Requested payout currency." },
+        "note": { "type": "string", "description": "Optional payout memo shown to reviewer." },
+        "sourceMode": { "type": "string", "enum": ["PENDING_QUEUE"], "description": "Indicates backend fulfillment queue mode." },
+        "status": { "type": "string", "enum": ["AWAITING_BACKEND", "CANCELLED", "PROCESSING", "PAID"], "description": "Payout lifecycle state. Clients create AWAITING_BACKEND and may only transition to CANCELLED." },
+        "batchReference": { "type": "string", "description": "Unique client-generated sender batch reference." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Set with FieldValue.serverTimestamp() on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Set with FieldValue.serverTimestamp() on create and cancel." }
+      },
+      "required": ["userId", "paypalEmail", "amountCents", "currency", "note", "sourceMode", "status", "batchReference", "createdAt", "updatedAt"]
+    },
+    "AdWatchEvent": {
+      "title": "AdWatchEvent",
+      "description": "Immutable record of a completed Google AdMob rewarded video ad view awaiting Server-Side Verification.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "adUnitType": { "type": "string", "enum": ["REWARDED_VIDEO"], "description": "Ad format code." },
+        "adNetwork": { "type": "string", "enum": ["ADMOB"], "description": "Ad mediation network." },
+        "adMode": { "type": "string", "enum": ["TEST", "LIVE"], "description": "Indicates Google test ad unit or live production unit." },
+        "rewardCents": { "type": "integer", "description": "Estimated pending reward in USD cents (1..100)." },
+        "durationSeconds": { "type": "integer", "description": "Playback duration in seconds (0..300)." },
+        "rewardLabel": { "type": "string", "description": "Reward item label returned by AdMob SDK." },
+        "status": { "type": "string", "enum": ["PENDING_SSV", "VERIFIED", "REJECTED"], "description": "Verification status. Clients may only create PENDING_SSV." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Set with FieldValue.serverTimestamp() on creation." }
+      },
+      "required": ["userId", "adUnitType", "adNetwork", "adMode", "rewardCents", "durationSeconds", "rewardLabel", "status", "createdAt"]
+    },
+    "UsageSummary": {
+      "title": "UsageSummary",
+      "description": "Backed-up user usage statistics and ad watch counters synced from device activity.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "guestDeviceId": { "type": "string", "description": "Local anonymous device identifier used prior to sign-in." },
+        "totalSessions": { "type": "integer", "description": "Total recorded app sessions." },
+        "totalUsageSeconds": { "type": "integer", "description": "Cumulative foreground active time in seconds." },
+        "totalAdsWatched": { "type": "integer", "description": "Lifetime count of completed rewarded ad views." },
+        "totalAdSeconds": { "type": "integer", "description": "Cumulative rewarded ad playback time in seconds." },
+        "totalTasksSubmitted": { "type": "integer", "description": "Lifetime count of submitted micro-tasks." },
+        "dailyAdsWatched": { "type": "integer", "description": "Rewarded ads watched on lastActiveDate." },
+        "streakDays": { "type": "integer", "description": "Consecutive active days count." },
+        "lastActiveDate": { "type": "string", "description": "ISO date YYYY-MM-DD of latest activity." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Set with FieldValue.serverTimestamp() on create/update." }
+      },
+      "required": ["userId", "guestDeviceId", "totalSessions", "totalUsageSeconds", "totalAdsWatched", "totalAdSeconds", "totalTasksSubmitted", "dailyAdsWatched", "streakDays", "lastActiveDate", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "UserProfile" },
+      "description": "Per-user wallet profile and PayPal payout destination settings."
+    },
+    "/users/{userId}/submissions/{submissionId}": {
+      "schema": { "$ref": "TaskSubmission" },
+      "description": "User-scoped micro-task proof submissions awaiting verification."
+    },
+    "/users/{userId}/payouts/{payoutId}": {
+      "schema": { "$ref": "PayoutRequest" },
+      "description": "User-scoped PayPal payout requests queued for server processing."
+    },
+    "/users/{userId}/ad_events/{eventId}": {
+      "schema": { "$ref": "AdWatchEvent" },
+      "description": "User-scoped immutable log of completed rewarded ad views."
+    },
+    "/users/{userId}/analytics/summary": {
+      "schema": { "$ref": "UsageSummary" },
+      "description": "Backed-up usage statistics and watch counts for the account."
+    }
+  }
+}

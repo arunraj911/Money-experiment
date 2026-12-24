@@ -1,0 +1,359 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidCurrency(currency) {
+      return currency is string && currency in ['USD', 'EUR', 'GBP', 'CAD'];
+    }
+
+    function isValidEmailFormat(email) {
+      return email is string &&
+             email.size() >= 5 &&
+             email.size() <= 120 &&
+             email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$');
+    }
+
+    function isValidBackendUrl(url) {
+      return url is string &&
+             url.size() <= 240 &&
+             (url == '' || url.matches('^https://[a-zA-Z0-9._:/\\-]+$'));
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string &&
+             data.userId.size() >= 1 &&
+             data.userId.size() <= 128 &&
+             data.displayName is string &&
+             data.displayName.size() >= 1 &&
+             data.displayName.size() <= 60 &&
+             data.email is string &&
+             data.email.size() <= 120 &&
+             data.paypalEmail is string &&
+             data.paypalEmail.size() <= 120 &&
+             (data.paypalEmail == '' || isValidEmailFormat(data.paypalEmail)) &&
+             isValidCurrency(data.payoutCurrency) &&
+             isValidBackendUrl(data.payoutBackendUrl) &&
+             data.availableCents is int &&
+             data.availableCents >= 0 &&
+             data.approvedCents is int &&
+             data.approvedCents >= 0 &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidSubmission(data) {
+      return data.userId is string &&
+             data.userId.size() >= 1 &&
+             data.userId.size() <= 128 &&
+             data.taskId is string &&
+             data.taskId.size() >= 1 &&
+             data.taskId.size() <= 64 &&
+             data.taskId.matches('^[a-zA-Z0-9_\\-]+$') &&
+             data.taskTitle is string &&
+             data.taskTitle.size() >= 1 &&
+             data.taskTitle.size() <= 100 &&
+             data.category is string &&
+             data.category in ['SURVEY', 'DATA_TAG', 'COPY_CHECK', 'APP_QA'] &&
+             data.rewardCents is int &&
+             data.rewardCents >= 10 &&
+             data.rewardCents <= 500 &&
+             data.summaryNote is string &&
+             data.summaryNote.size() >= 1 &&
+             data.summaryNote.size() <= 500 &&
+             data.qualityScore is int &&
+             data.qualityScore >= 0 &&
+             data.qualityScore <= 100 &&
+             data.status is string &&
+             data.status in ['PENDING_REVIEW', 'APPROVED', 'REJECTED'] &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidPayout(data) {
+      return data.userId is string &&
+             data.userId.size() >= 1 &&
+             data.userId.size() <= 128 &&
+             isValidEmailFormat(data.paypalEmail) &&
+             data.amountCents is int &&
+             data.amountCents >= 500 &&
+             data.amountCents <= 50000 &&
+             isValidCurrency(data.currency) &&
+             data.note is string &&
+             data.note.size() <= 160 &&
+             data.sourceMode is string &&
+             data.sourceMode == 'PENDING_QUEUE' &&
+             data.status is string &&
+             data.status in ['AWAITING_BACKEND', 'CANCELLED', 'PROCESSING', 'PAID'] &&
+             data.batchReference is string &&
+             data.batchReference.size() >= 4 &&
+             data.batchReference.size() <= 64 &&
+             data.batchReference.matches('^[a-zA-Z0-9_\\-]+$') &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    // Per-user wallet profile (balances are read-only from clients; backend Admin SDK updates them)
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'displayName', 'email', 'paypalEmail',
+                         'payoutCurrency', 'payoutBackendUrl',
+                         'availableCents', 'approvedCents', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'displayName', 'email', 'paypalEmail',
+                         'payoutCurrency', 'payoutBackendUrl',
+                         'availableCents', 'approvedCents', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().availableCents == 0 &&
+                       incoming().approvedCents == 0 &&
+                       incoming().createdAt is timestamp &&
+                       incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp &&
+                       incoming().updatedAt <= request.time &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().availableCents == existing().availableCents &&
+                       incoming().approvedCents == existing().approvedCents &&
+                       incoming().updatedAt is timestamp &&
+                       incoming().updatedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'displayName', 'paypalEmail', 'payoutCurrency',
+                         'payoutBackendUrl', 'updatedAt'
+                       ]);
+
+      allow delete: if false;
+
+      // Micro-task proof submissions awaiting backend verification
+      match /submissions/{submissionId} {
+        allow get: if isOwner(userId) && isValidId(submissionId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(submissionId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'taskId', 'taskTitle', 'category',
+                           'rewardCents', 'summaryNote', 'qualityScore',
+                           'status', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'taskId', 'taskTitle', 'category',
+                           'rewardCents', 'summaryNote', 'qualityScore',
+                           'status', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().status == 'PENDING_REVIEW' &&
+                         incoming().createdAt is timestamp &&
+                         incoming().createdAt <= request.time &&
+                         incoming().updatedAt is timestamp &&
+                         incoming().updatedAt <= request.time &&
+                         isValidSubmission(incoming());
+
+        allow update: if false;
+
+        allow delete: if isOwner(userId) &&
+                         isValidId(submissionId) &&
+                         existing().status == 'PENDING_REVIEW';
+      }
+
+    function isValidAdEvent(data) {
+      return data.userId is string &&
+             data.userId.size() >= 1 &&
+             data.userId.size() <= 128 &&
+             data.adUnitType is string &&
+             data.adUnitType == 'REWARDED_VIDEO' &&
+             data.adNetwork is string &&
+             data.adNetwork == 'ADMOB' &&
+             data.adMode is string &&
+             data.adMode in ['TEST', 'LIVE'] &&
+             data.rewardCents is int &&
+             data.rewardCents >= 1 &&
+             data.rewardCents <= 100 &&
+             data.durationSeconds is int &&
+             data.durationSeconds >= 0 &&
+             data.durationSeconds <= 300 &&
+             data.rewardLabel is string &&
+             data.rewardLabel.size() >= 1 &&
+             data.rewardLabel.size() <= 40 &&
+             data.status is string &&
+             data.status in ['PENDING_SSV', 'VERIFIED', 'REJECTED'] &&
+             data.createdAt is timestamp;
+    }
+
+    function isValidUsageSummary(data) {
+      return data.userId is string &&
+             data.userId.size() >= 1 &&
+             data.userId.size() <= 128 &&
+             data.guestDeviceId is string &&
+             data.guestDeviceId.size() >= 1 &&
+             data.guestDeviceId.size() <= 64 &&
+             data.guestDeviceId.matches('^[a-zA-Z0-9_\\-]+$') &&
+             data.totalSessions is int &&
+             data.totalSessions >= 0 &&
+             data.totalSessions <= 1000000 &&
+             data.totalUsageSeconds is int &&
+             data.totalUsageSeconds >= 0 &&
+             data.totalUsageSeconds <= 100000000 &&
+             data.totalAdsWatched is int &&
+             data.totalAdsWatched >= 0 &&
+             data.totalAdsWatched <= 1000000 &&
+             data.totalAdSeconds is int &&
+             data.totalAdSeconds >= 0 &&
+             data.totalAdSeconds <= 100000000 &&
+             data.totalTasksSubmitted is int &&
+             data.totalTasksSubmitted >= 0 &&
+             data.totalTasksSubmitted <= 1000000 &&
+             data.dailyAdsWatched is int &&
+             data.dailyAdsWatched >= 0 &&
+             data.dailyAdsWatched <= 500 &&
+             data.streakDays is int &&
+             data.streakDays >= 0 &&
+             data.streakDays <= 10000 &&
+             data.lastActiveDate is string &&
+             data.lastActiveDate.size() >= 8 &&
+             data.lastActiveDate.size() <= 16 &&
+             data.updatedAt is timestamp;
+    }
+
+      // PayPal payout requests queued for server-side fulfillment
+      match /payouts/{payoutId} {
+        allow get: if isOwner(userId) && isValidId(payoutId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(payoutId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'paypalEmail', 'amountCents', 'currency',
+                           'note', 'sourceMode', 'status', 'batchReference',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'paypalEmail', 'amountCents', 'currency',
+                           'note', 'sourceMode', 'status', 'batchReference',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().sourceMode == 'PENDING_QUEUE' &&
+                         incoming().status == 'AWAITING_BACKEND' &&
+                         incoming().createdAt is timestamp &&
+                         incoming().createdAt <= request.time &&
+                         incoming().updatedAt is timestamp &&
+                         incoming().updatedAt <= request.time &&
+                         isValidPayout(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(payoutId) &&
+                         isValidPayout(incoming()) &&
+                         existing().status == 'AWAITING_BACKEND' &&
+                         incoming().status == 'CANCELLED' &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt is timestamp &&
+                         incoming().updatedAt <= request.time &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+
+        allow delete: if false;
+      }
+
+      // Immutable rewarded ad watch events awaiting Server-Side Verification (SSV)
+      match /ad_events/{eventId} {
+        allow get: if isOwner(userId) && isValidId(eventId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(eventId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'adUnitType', 'adNetwork', 'adMode',
+                           'rewardCents', 'durationSeconds', 'rewardLabel',
+                           'status', 'createdAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'adUnitType', 'adNetwork', 'adMode',
+                           'rewardCents', 'durationSeconds', 'rewardLabel',
+                           'status', 'createdAt'
+                         ]) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().status == 'PENDING_SSV' &&
+                         incoming().createdAt is timestamp &&
+                         incoming().createdAt <= request.time &&
+                         isValidAdEvent(incoming());
+
+        allow update, delete: if false;
+      }
+
+      // Backed-up usage statistics and ad watch counters per user
+      match /analytics/{docId} {
+        allow get: if isOwner(userId) && docId == 'summary';
+        allow list: if false;
+
+        allow create: if isOwner(userId) &&
+                         docId == 'summary' &&
+                         incoming().keys().hasAll([
+                           'userId', 'guestDeviceId', 'totalSessions',
+                           'totalUsageSeconds', 'totalAdsWatched', 'totalAdSeconds',
+                           'totalTasksSubmitted', 'dailyAdsWatched', 'streakDays',
+                           'lastActiveDate', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'guestDeviceId', 'totalSessions',
+                           'totalUsageSeconds', 'totalAdsWatched', 'totalAdSeconds',
+                           'totalTasksSubmitted', 'dailyAdsWatched', 'streakDays',
+                           'lastActiveDate', 'updatedAt'
+                         ]) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().updatedAt is timestamp &&
+                         incoming().updatedAt <= request.time &&
+                         isValidUsageSummary(incoming());
+
+        allow update: if isOwner(userId) &&
+                         docId == 'summary' &&
+                         isValidUsageSummary(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().updatedAt is timestamp &&
+                         incoming().updatedAt <= request.time &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'guestDeviceId', 'totalSessions', 'totalUsageSeconds',
+                           'totalAdsWatched', 'totalAdSeconds', 'totalTasksSubmitted',
+                           'dailyAdsWatched', 'streakDays', 'lastActiveDate', 'updatedAt'
+                         ]);
+
+        allow delete: if false;
+      }
+    }
+  }
+}

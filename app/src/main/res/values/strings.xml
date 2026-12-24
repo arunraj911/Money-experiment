@@ -1,0 +1,24 @@
+<resources>
+    <string name="app_name">TaskPulse</string>
+    <string name="tagline">Micro-task ledger &amp; PayPal payout queue</string>
+    <string name="auth_title">Earn with verified tasks.\nManage PayPal payouts.</string>
+    <string name="auth_subtitle">Complete quick quality checks, surveys, and copy reviews. Track pending verifications and queue PayPal payouts in one secure ledger.</string>
+    <string name="auth_sign_in_google">Sign in with Google</string>
+    <string name="auth_disclosure">Important: Live cash payouts require connecting a funded PayPal Business Payouts server. API secrets are never stored in this app.</string>
+    <string name="nav_earn">Earn</string>
+    <string name="nav_watch">Watch</string>
+    <string name="nav_wallet">Wallet</string>
+    <string name="nav_settings">Settings</string>
+    <string name="wallet_min_payout_label">Minimum PayPal payout: $5.00</string>
+    <string name="backend_notice_title">Payout fulfillment notice</string>
+    <string name="backend_notice_body">Task and ad rewards stay in Pending Review until verified server-side. Payout requests queue securely as Awaiting Backend until your funded PayPal Business server dispatches them.</string>
+    <string name="paypal_setup_title">Connect PayPal Payouts Server</string>
+    <string name="watch_disclosure">Real ads load via Google AdMob Rewarded Ads. Test ads earn no real revenue; replace ADMOB_APP_ID and ADMOB_REWARDED_UNIT_ID in Secrets and enable Server-Side Verification (SSV) for live earnings.</string>
+    <string name="sign_in_withdraw_title">Sign in to withdraw</string>
+    <string name="sign_in_withdraw_body">Your watch history, usage stats, and pending rewards are saved locally. Sign in with Google to back them up to the cloud and queue a PayPal payout.</string>
+    <string name="sign_out">Sign out</string>
+    <string name="cancel">Cancel</string>
+    <string name="save">Save</string>
+    <string name="submit_task">Submit proof</string>
+    <string name="queue_payout">Queue PayPal Payout</string>
+</resources>
